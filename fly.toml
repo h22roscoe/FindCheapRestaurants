@@ -1,0 +1,27 @@
+app = 'findcheaprestaurants'
+primary_region = 'lhr'
+
+[build]
+  dockerfile = 'Dockerfile'
+
+# The rate limits live in the server's memory, so run one machine: deploy
+# with `fly deploy --ha=false`.
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = 'stop'
+  auto_start_machines = true
+  min_machines_running = 0
+  processes = ['app']
+
+  [[http_service.checks]]
+    grace_period = '5s'
+    interval = '30s'
+    method = 'GET'
+    path = '/health'
+    timeout = '5s'
+
+[[vm]]
+  memory = '256mb'
+  cpu_kind = 'shared'
+  cpus = 1
