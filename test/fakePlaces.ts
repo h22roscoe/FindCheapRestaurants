@@ -64,6 +64,8 @@ export function fakePlaces(places: FakePlace[]) {
         location: p.location,
         shortFormattedAddress: "1 High Street",
         googleMapsUri: `https://maps.google.com/?cid=${p.id}`,
+        primaryTypeDisplayName: { text: "Restaurant" },
+        currentOpeningHours: p.id.endsWith("0") ? undefined : { openNow: p.id.length % 2 === 0 },
       })),
       nextPageToken: end < Math.min(matches.length, 60) ? String(end) : undefined,
     });

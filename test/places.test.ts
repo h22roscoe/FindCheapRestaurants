@@ -63,6 +63,17 @@ describe("search", () => {
     expect(result.places.map((p) => p.priceLevel)).toEqual([1]);
   });
 
+  test("passes on the cuisine and whether it's open", async () => {
+    const api = fakePlaces([
+      { id: "ab", location: centre, rating: 4.5, priceLevel: "PRICE_LEVEL_INEXPENSIVE" },
+      { id: "a0", location: centre, rating: 4.5, priceLevel: "PRICE_LEVEL_INEXPENSIVE" },
+    ]);
+    const result = await search(query, { ...options, fetch: api.fetch });
+    const byId = Object.fromEntries(result.places.map((p) => [p.id, p]));
+    expect(byId.ab).toMatchObject({ cuisine: "Restaurant", openNow: true });
+    expect(byId.a0?.openNow).toBeNull();
+  });
+
   test("reports API errors", async () => {
     const fetch = async () => new Response("denied", { status: 403 });
     await expect(search(query, { ...options, fetch })).rejects.toThrow("403");

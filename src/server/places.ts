@@ -21,6 +21,8 @@ const FIELDS = [
   "places.location",
   "places.shortFormattedAddress",
   "places.googleMapsUri",
+  "places.primaryTypeDisplayName",
+  "places.currentOpeningHours.openNow",
   "nextPageToken",
 ].join(",");
 
@@ -43,6 +45,10 @@ export type Place = {
   address: string;
   location: LatLng;
   mapsUri: string;
+  /** What kind of place it is, like "Turkish Restaurant". */
+  cuisine: string;
+  /** Null when Google doesn't know the opening hours. */
+  openNow: boolean | null;
   /** Metres from the centre of the search. */
   distance: number;
 };
@@ -63,6 +69,8 @@ type ApiPlace = {
   location: LatLng;
   shortFormattedAddress?: string;
   googleMapsUri?: string;
+  primaryTypeDisplayName?: { text: string };
+  currentOpeningHours?: { openNow?: boolean };
 };
 
 type ApiResponse = { places?: ApiPlace[]; nextPageToken?: string };
@@ -160,6 +168,8 @@ function toPlace(p: ApiPlace, centre: LatLng): Place {
     address: p.shortFormattedAddress ?? "",
     location: p.location,
     mapsUri: p.googleMapsUri ?? "",
+    cuisine: p.primaryTypeDisplayName?.text ?? "",
+    openNow: p.currentOpeningHours?.openNow ?? null,
     distance: Math.round(distance(centre, p.location)),
   };
 }
