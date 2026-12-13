@@ -2,10 +2,11 @@ module Main exposing (main)
 
 import Browser
 import Html exposing (Html, a, button, div, footer, h1, header, input, label, li, main_, ol, option, p, select, span, strong, text)
-import Html.Attributes exposing (attribute, class, disabled, href, rel, selected, step, target, type_, value)
-import Html.Events exposing (onClick, onInput)
+import Html.Attributes exposing (attribute, class, classList, disabled, href, property, rel, selected, step, target, type_, value)
+import Html.Events exposing (on, onClick, onInput)
 import Http
 import Json.Decode as Decode exposing (Decoder)
+import Json.Encode as Encode
 import Url.Builder
 
 
@@ -44,13 +45,21 @@ type alias Filters =
 
 
 type alias Place =
-    { name : String
+    { id : String
+    , name : String
     , rating : Maybe Float
     , userRatingCount : Int
     , priceLevel : Maybe Int
     , address : String
     , mapsUri : String
     , distance : Int
+    , location : Location
+    }
+
+
+type alias Location =
+    { latitude : Float
+    , longitude : Float
     }
 
 
@@ -67,11 +76,20 @@ type Sort
     | MostReviewed
 
 
+type Tab
+    = ListTab
+    | MapTab
+
+
 type alias Model =
     { flags : Flags
     , filters : Filters
     , sort : Sort
+    , tab : Tab
     , results : Results
+
+    -- True once the map has been dragged away from the last search.
+    , moved : Bool
     }
 
 
@@ -80,7 +98,9 @@ init flags =
     ( { flags = flags
       , filters = { minRating = 4, minPrice = 1, maxPrice = 2, radius = 1500, minUserRatings = 20 }
       , sort = Nearest
+      , tab = ListTab
       , results = NotStarted
+      , moved = False
       }
     , Cmd.none
     )
@@ -97,6 +117,8 @@ type Msg
     | SetRadius String
     | SetMinUserRatings String
     | SetSort String
+    | ShowTab Tab
+    | MovedMap Location
     | Search
     | GotPlaces (Result Http.Error { places : List Place, complete : Bool })
 
@@ -137,8 +159,23 @@ update msg model =
         SetSort s ->
             ( { model | sort = sortFromString s }, Cmd.none )
 
+        ShowTab tab ->
+            ( { model | tab = tab }, Cmd.none )
+
+        MovedMap { latitude, longitude } ->
+            let
+                flags =
+                    model.flags
+            in
+            ( { model
+                | flags = { flags | latitude = latitude, longitude = longitude, located = True }
+                , moved = True
+              }
+            , Cmd.none
+            )
+
         Search ->
-            ( { model | results = Loading }, search model )
+            ( { model | results = Loading, moved = False }, search model )
 
         GotPlaces (Ok found) ->
             ( { model | results = Loaded found }, Cmd.none )
@@ -235,14 +272,50 @@ resultsDecoder =
 
 placeDecoder : Decoder Place
 placeDecoder =
-    Decode.map7 Place
-        (Decode.field "name" Decode.string)
-        (Decode.field "rating" (Decode.nullable Decode.float))
-        (Decode.field "userRatingCount" Decode.int)
-        (Decode.field "priceLevel" (Decode.nullable Decode.int))
-        (Decode.field "address" Decode.string)
-        (Decode.field "mapsUri" Decode.string)
-        (Decode.field "distance" Decode.int)
+    Decode.succeed Place
+        |> field "id" Decode.string
+        |> field "name" Decode.string
+        |> field "rating" (Decode.nullable Decode.float)
+        |> field "userRatingCount" Decode.int
+        |> field "priceLevel" (Decode.nullable Decode.int)
+        |> field "address" Decode.string
+        |> field "mapsUri" Decode.string
+        |> field "distance" Decode.int
+        |> field "location" locationDecoder
+
+
+field : String -> Decoder a -> Decoder (a -> b) -> Decoder b
+field name decoder =
+    Decode.map2 (|>) (Decode.field name decoder)
+
+
+locationDecoder : Decoder Location
+locationDecoder =
+    Decode.map2 Location
+        (Decode.field "latitude" Decode.float)
+        (Decode.field "longitude" Decode.float)
+
+
+encodeLocation : Location -> Encode.Value
+encodeLocation { latitude, longitude } =
+    Encode.object
+        [ ( "latitude", Encode.float latitude )
+        , ( "longitude", Encode.float longitude )
+        ]
+
+
+encodePlace : Place -> Encode.Value
+encodePlace place =
+    Encode.object
+        [ ( "id", Encode.string place.id )
+        , ( "name", Encode.string place.name )
+        , ( "rating", Maybe.withDefault Encode.null (Maybe.map Encode.float place.rating) )
+        , ( "userRatingCount", Encode.int place.userRatingCount )
+        , ( "priceLevel", Maybe.withDefault Encode.null (Maybe.map Encode.int place.priceLevel) )
+        , ( "address", Encode.string place.address )
+        , ( "mapsUri", Encode.string place.mapsUri )
+        , ( "location", encodeLocation place.location )
+        ]
 
 
 
@@ -324,6 +397,55 @@ slider name shown opts =
 
 resultsView : Model -> Html Msg
 resultsView model =
+    let
+        places =
+            shownPlaces model
+    in
+    div [ class "results" ]
+        [ div [ class "tabs" ]
+            [ tabButton model.tab ListTab "List"
+            , tabButton model.tab MapTab "Map"
+            ]
+        , statusView model places
+        , case model.tab of
+            ListTab ->
+                ol [] (List.map placeView places)
+
+            MapTab ->
+                mapView model places
+        ]
+
+
+tabButton : Tab -> Tab -> String -> Html Msg
+tabButton current tab name =
+    button
+        [ classList [ ( "tab", True ), ( "active", current == tab ) ]
+        , onClick (ShowTab tab)
+        , attribute "aria-pressed"
+            (if current == tab then
+                "true"
+
+             else
+                "false"
+            )
+        ]
+        [ text name ]
+
+
+shownPlaces : Model -> List Place
+shownPlaces model =
+    case model.results of
+        Loaded { places } ->
+            places
+                |> List.filter (\place -> place.userRatingCount >= model.filters.minUserRatings)
+                |> sortPlaces model.sort
+
+        _ ->
+            []
+
+
+statusView : Model -> List Place -> Html Msg
+statusView model places =
     case model.results of
         NotStarted ->
             text ""
@@ -334,24 +456,18 @@ resultsView model =
         Failed message ->
             p [ class "status error" ] [ text message ]
 
-        Loaded { places, complete } ->
-            let
-                shown =
-                    places
-                        |> List.filter (\place -> place.userRatingCount >= model.filters.minUserRatings)
-                        |> sortPlaces model.sort
-            in
-            div [ class "results" ]
-                [ div [ class "summary" ]
-                    [ p []
-                        [ text (countText (List.length shown))
-                        , if complete then
-                            text ""
+        Loaded { complete } ->
+            div [ class "summary" ]
+                [ p []
+                    [ text (countText (List.length places))
+                    , if complete then
+                        text ""
 
-                          else
-                            text ". There are a lot of places here, so some may be missing; try a smaller area"
-                        ]
-                    , label []
+                      else
+                        text ". There are a lot of places here, so some may be missing; try a smaller area"
+                    ]
+                , if model.tab == ListTab then
+                    label []
                         [ text "Sort by "
                         , select [ onInput SetSort ]
                             [ option [ value "nearest", selected (model.sort == Nearest) ] [ text "nearest" ]
@@ -359,9 +475,28 @@ resultsView model =
                             , option [ value "reviews", selected (model.sort == MostReviewed) ] [ text "most reviewed" ]
                             ]
                         ]
-                    ]
-                , ol [] (List.map placeView shown)
+
+                  else
+                    text ""
                 ]
+
+
+mapView : Model -> List Place -> Html Msg
+mapView model places =
+    div [ class "map" ]
+        [ Html.node "places-map"
+            [ property "centre" (encodeLocation { latitude = model.flags.latitude, longitude = model.flags.longitude })
+            , property "radius" (Encode.int model.filters.radius)
+            , property "places" (Encode.list encodePlace places)
+            , on "centrechange" (Decode.map MovedMap (Decode.field "detail" locationDecoder))
+            ]
+            []
+        , if model.moved && model.results /= Loading then
+            button [ class "search-here", onClick Search ] [ text "Search this area" ]
+
+          else
+            text ""
+        ]
 
 
 sortPlaces : Sort -> List Place -> List Place

@@ -180,3 +180,69 @@ footer {
   font-size: 0.8rem;
   color: var(--muted);
 }
+
+.tabs {
+  display: flex;
+  gap: 0.25rem;
+  margin-top: 1rem;
+  padding: 0.25rem;
+  background: var(--line);
+  border-radius: 0.6rem;
+}
+
+.tab {
+  flex: 1;
+  padding: 0.4rem;
+  font: inherit;
+  color: var(--muted);
+  background: none;
+  border: 0;
+  border-radius: 0.45rem;
+  cursor: pointer;
+}
+
+.tab.active {
+  color: var(--text);
+  font-weight: 600;
+  background: white;
+}
+
+.map {
+  position: relative;
+  margin-top: 0.75rem;
+}
+
+places-map {
+  display: block;
+  height: min(70vh, 36rem);
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+  overflow: hidden;
+  background: var(--line);
+}
+
+.search-here {
+  position: absolute;
+  top: 0.75rem;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 0.5rem 1rem;
+  font: inherit;
+  font-weight: 600;
+  color: white;
+  background: var(--brand-dark);
+  border: 0;
+  border-radius: 2rem;
+  box-shadow: 0 2px 6px rgb(0 0 0 / 0.25);
+  cursor: pointer;
+}
+
+.map-info a {
+  font-weight: 600;
+  color: var(--text);
+}
+
+.map-info p {
+  margin: 0.2rem 0 0;
+  color: var(--muted);
+}
