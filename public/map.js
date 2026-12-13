@@ -45,7 +45,13 @@ function infoContent(place) {
   name.textContent = place.name;
   const details = document.createElement("p");
   const rating = place.rating === null ? "–" : `★ ${place.rating}`;
-  details.textContent = `${rating} (${place.userRatingCount}) ${pounds(place.priceLevel)}`;
+  details.textContent = [
+    `${rating} (${place.userRatingCount})`,
+    pounds(place.priceLevel),
+    place.cuisine,
+  ]
+    .filter(Boolean)
+    .join(" · ");
   const address = document.createElement("p");
   address.textContent = place.address;
   root.append(name, details, address);
@@ -104,9 +110,9 @@ class PlacesMap extends HTMLElement {
     this.#circle = new Circle({
       map: this.#map,
       clickable: false,
-      strokeColor: "#0790a6",
+      strokeColor: "#e4572e",
       strokeWeight: 2,
-      fillColor: "#0cc2df",
+      fillColor: "#e4572e",
       fillOpacity: 0.06,
     });
     this.#map.addListener("dragend", () => {
@@ -133,8 +139,8 @@ class PlacesMap extends HTMLElement {
     this.#info.close();
     this.#markers = this.#places.map((place) => {
       const pin = new PinElement({
-        background: "#0790a6",
-        borderColor: "#05606f",
+        background: "#e4572e",
+        borderColor: "#b23c19",
         glyphColor: "white",
         scale: 0.9,
       });
