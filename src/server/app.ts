@@ -4,6 +4,10 @@ import { serveStatic } from "./static.ts";
 
 export type Config = {
   apiKey: string | undefined;
+  /** The browser key for the Maps JavaScript API. It's public, so the page gets it. */
+  mapsKey?: string;
+  /** A Google Cloud map ID, which the map's markers need. */
+  mapId?: string;
   /** Places requests one search may make. */
   requestsPerSearch: number;
   /** Searches one visitor may make an hour. */
@@ -54,6 +58,12 @@ export function createApp(config: Config) {
     if (url.pathname === "/health") return new Response("ok");
     if (request.method !== "GET") return new Response("Not found", { status: 404 });
     if (url.pathname === "/api/search") return searchHandler(url, ip);
+    if (url.pathname === "/api/config") {
+      return Response.json({
+        mapsKey: config.mapsKey ?? null,
+        mapId: config.mapId ?? "DEMO_MAP_ID",
+      });
+    }
     return (await serveStatic(url.pathname)) ?? new Response("Not found", { status: 404 });
   };
 }

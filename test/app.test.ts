@@ -89,6 +89,18 @@ describe("/api/search", () => {
   });
 });
 
+describe("/api/config", () => {
+  test("gives the page the browser key", async () => {
+    const res = await app({ mapsKey: "browser", mapId: "map" })("/api/config");
+    expect(await res.json()).toEqual({ mapsKey: "browser", mapId: "map" });
+  });
+
+  test("has no key when none is set", async () => {
+    const res = await app()("/api/config");
+    expect(await res.json()).toEqual({ mapsKey: null, mapId: "DEMO_MAP_ID" });
+  });
+});
+
 describe("parseQuery", () => {
   const parse = (q: string) => parseQuery(new URLSearchParams(q));
 
