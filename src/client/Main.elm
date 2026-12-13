@@ -2,8 +2,8 @@ port module Main exposing (main)
 
 import Browser
 import Html exposing (Html, abbr, button, div, h1, input, label, p, section, strong, table, tbody, td, text, th, thead, tr)
-import Html.Attributes exposing (attribute, class, id, max, min, step, style, title, type_, value)
-import Html.Events exposing (on, onClick, onInput)
+import Html.Attributes exposing (class, id, step, title, type_, value)
+import Html.Events exposing (onClick, onInput)
 import Json.Decode as Decode
 import Json.Encode as Encode
 
@@ -138,19 +138,6 @@ placeDecoder =
         (Decode.field "user_ratings_total" Decode.int)
 
 
-locationDecoder : Decode.Decoder Msg
-locationDecoder =
-    Decode.at [ "target", "latitude" ] Decode.float
-        |> Decode.andThen
-            (\lat ->
-                Decode.at [ "target", "longitude" ] Decode.float
-                    |> Decode.andThen
-                        (\long ->
-                            Decode.succeed <| Location ( lat, long )
-                        )
-            )
-
-
 init : ( Float, Float ) -> ( Model, Cmd Msg )
 init ( lat, long ) =
     ( Model 4.0 0 2 3000 10 ( lat, long ) NotStarted, Cmd.none )
@@ -161,8 +148,7 @@ init ( lat, long ) =
 
 
 type Msg
-    = Location ( Float, Float )
-    | MinRating Float
+    = MinRating Float
     | MinPrice Int
     | MaxPrice Int
     | Radius Int
@@ -175,9 +161,6 @@ type Msg
 update : Msg -> Model -> ( Model, Cmd Msg )
 update msg model =
     case msg of
-        Location loc ->
-            ( { model | location = loc }, Cmd.none )
-
         MinRating rating ->
             case model.results of
                 Loaded rs ->
@@ -287,7 +270,6 @@ view model =
                    ]
             )
         , div [ class "level" ] (tablePart model)
-        , mapView model
         ]
 
 
@@ -330,41 +312,6 @@ tablePart model =
                     ]
                 ]
             ]
-
-
-mapView : Model -> Html Msg
-mapView model =
-    case model.results of
-        Loaded _ ->
-            div
-                [ id "map"
-                , style "width" "80%"
-                , style "height" "80%"
-                , style "margin" "10%"
-                , style "position" "absolute"
-                ]
-                [ googleMap
-                    [ attribute "latitude" (String.fromFloat <| Tuple.first model.location)
-                    , attribute "longitude" (String.fromFloat <| Tuple.second model.location)
-                    , attribute "drag-events" "true"
-                    , attribute "api-key" "AIzaSyA_dUd7CJ668AISZZ1nEQnXjXr9z9avo1Y"
-                    , recordLatLongOnDrag
-                    ]
-                    []
-                ]
-
-        _ ->
-            div [ id "map" ] []
-
-
-googleMap : List (Html.Attribute a) -> List (Html a) -> Html a
-googleMap =
-    Html.node "google-map"
-
-
-googleMapMarker : List (Html.Attribute a) -> List (Html a) -> Html a
-googleMapMarker =
-    Html.node "google-map-marker"
 
 
 placeToRow : Place -> Html Msg
@@ -424,11 +371,6 @@ slider id_ step_ min_ max_ v toMsg =
             String.fromFloat max_
     in
     input [ id id_, step stepStr, Html.Attributes.min minStr, Html.Attributes.max maxStr, type_ "range", class "slider has-output is-fullwidth", onInput toMsg, value v ] []
-
-
-recordLatLongOnDrag : Html.Attribute Msg
-recordLatLongOnDrag =
-    on "google-map-drag" locationDecoder
 
 
 
