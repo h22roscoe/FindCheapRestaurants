@@ -6,7 +6,8 @@
     "build": "elm make src/client/Main.elm --optimize --output=dist/elm.js",
     "dev": "bun run build && bun --watch src/server/main.ts",
     "start": "bun src/server/main.ts",
-    "check": "tsc --noEmit && biome check && elm-format --validate src/client"
+    "check": "tsc --noEmit && biome check && elm-format --validate src/client",
+    "fix": "biome check --write && elm-format --yes src/client"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.10",
