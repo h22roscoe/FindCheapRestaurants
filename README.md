@@ -5,7 +5,7 @@ Finds good, cheap places to eat near you. Pick a minimum rating, a price range a
 Live at [findcheaprestaurants.fly.dev](https://findcheaprestaurants.fly.dev).
 
 <p>
-  <img src="docs/search.png" width="300" alt="The search filters and the nearest results">
+  <img src="docs/filters.png" width="300" alt="The search filters">
   <img src="docs/best-rated.png" width="300" alt="Results sorted by rating">
   <img src="docs/map.png" width="300" alt="The same results on a map">
 </p>

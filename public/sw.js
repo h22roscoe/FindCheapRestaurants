@@ -1,6 +1,6 @@
 // Network first, so a deploy shows up straight away; the cached copy is only
 // used offline. Searches are never cached.
-const CACHE = "fcr-v2";
+const CACHE = "fcr-v3";
 const SHELL = ["/", "/elm.js", "/main.js", "/map.js", "/style.css", "/manifest.webmanifest"];
 
 self.addEventListener("install", (event) => {

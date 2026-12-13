@@ -1,8 +1,8 @@
 module Main exposing (main)
 
 import Browser
-import Html exposing (Html, a, button, div, footer, h1, header, input, label, li, main_, ol, option, p, select, span, strong, text)
-import Html.Attributes exposing (attribute, class, classList, disabled, href, property, rel, selected, step, target, type_, value)
+import Html exposing (Html, a, button, div, footer, h1, h2, header, img, input, label, li, main_, ol, option, p, select, span, strong, text)
+import Html.Attributes exposing (alt, attribute, class, classList, disabled, href, property, rel, selected, src, step, target, type_, value)
 import Html.Events exposing (on, onClick, onInput)
 import Http
 import Json.Decode as Decode exposing (Decoder)
@@ -52,6 +52,8 @@ type alias Place =
     , priceLevel : Maybe Int
     , address : String
     , mapsUri : String
+    , cuisine : String
+    , openNow : Maybe Bool
     , distance : Int
     , location : Location
     }
@@ -90,6 +92,8 @@ type alias Model =
 
     -- True once the map has been dragged away from the last search.
     , moved : Bool
+    , filtersOpen : Bool
+    , openNowOnly : Bool
     }
 
 
@@ -101,6 +105,8 @@ init flags =
       , tab = ListTab
       , results = NotStarted
       , moved = False
+      , filtersOpen = True
+      , openNowOnly = False
       }
     , Cmd.none
     )
@@ -111,11 +117,12 @@ init flags =
 
 
 type Msg
-    = SetMinRating String
-    | SetMinPrice String
-    | SetMaxPrice String
+    = SetMinRating Float
+    | TogglePrice Int
     | SetRadius String
-    | SetMinUserRatings String
+    | SetMinUserRatings Int
+    | ToggleOpenNow
+    | ToggleFilters
     | SetSort String
     | ShowTab Tab
     | MovedMap Location
@@ -133,28 +140,23 @@ update msg model =
             ( { model | filters = f }, Cmd.none )
     in
     case msg of
-        SetMinRating s ->
-            setFilters { filters | minRating = Maybe.withDefault filters.minRating (String.toFloat s) }
+        SetMinRating rating ->
+            setFilters { filters | minRating = rating }
 
-        SetMinPrice s ->
-            let
-                price =
-                    Maybe.withDefault filters.minPrice (String.toInt s)
-            in
-            setFilters { filters | minPrice = price, maxPrice = max price filters.maxPrice }
-
-        SetMaxPrice s ->
-            let
-                price =
-                    Maybe.withDefault filters.maxPrice (String.toInt s)
-            in
-            setFilters { filters | maxPrice = price, minPrice = min price filters.minPrice }
+        TogglePrice level ->
+            setFilters (togglePrice level filters)
 
         SetRadius s ->
             setFilters { filters | radius = Maybe.withDefault filters.radius (String.toInt s) }
 
-        SetMinUserRatings s ->
-            setFilters { filters | minUserRatings = Maybe.withDefault filters.minUserRatings (String.toInt s) }
+        SetMinUserRatings n ->
+            setFilters { filters | minUserRatings = n }
+
+        ToggleOpenNow ->
+            ( { model | openNowOnly = not model.openNowOnly }, Cmd.none )
+
+        ToggleFilters ->
+            ( { model | filtersOpen = not model.filtersOpen }, Cmd.none )
 
         SetSort s ->
             ( { model | sort = sortFromString s }, Cmd.none )
@@ -178,10 +180,34 @@ update msg model =
             ( { model | results = Loading, moved = False }, search model )
 
         GotPlaces (Ok found) ->
-            ( { model | results = Loaded found }, Cmd.none )
+            ( { model | results = Loaded found, filtersOpen = False }, Cmd.none )
 
         GotPlaces (Err err) ->
             ( { model | results = Failed (errorMessage err) }, Cmd.none )
+
+
+{-| The price chips pick a range. Clicking outside the range stretches it to
+reach; clicking either end of it shrinks it; clicking inside it ends it there.
+-}
+togglePrice : Int -> Filters -> Filters
+togglePrice level filters =
+    if level < filters.minPrice then
+        { filters | minPrice = level }
+
+    else if level > filters.maxPrice then
+        { filters | maxPrice = level }
+
+    else if filters.minPrice == filters.maxPrice then
+        filters
+
+    else if level == filters.minPrice then
+        { filters | minPrice = level + 1 }
+
+    else if level == filters.maxPrice then
+        { filters | maxPrice = level - 1 }
+
+    else
+        { filters | maxPrice = level }
 
 
 sortFromString : String -> Sort
@@ -280,6 +306,8 @@ placeDecoder =
         |> field "priceLevel" (Decode.nullable Decode.int)
         |> field "address" Decode.string
         |> field "mapsUri" Decode.string
+        |> field "cuisine" Decode.string
+        |> field "openNow" (Decode.nullable Decode.bool)
         |> field "distance" Decode.int
         |> field "location" locationDecoder
 
@@ -314,6 +342,7 @@ encodePlace place =
         , ( "priceLevel", Maybe.withDefault Encode.null (Maybe.map Encode.int place.priceLevel) )
         , ( "address", Encode.string place.address )
         , ( "mapsUri", Encode.string place.mapsUri )
+        , ( "cuisine", Encode.string place.cuisine )
         , ( "location", encodeLocation place.location )
         ]
 
@@ -326,73 +355,157 @@ view : Model -> Html Msg
 view model =
     div [ class "app" ]
         [ header []
-            [ h1 [] [ text "Find Cheap Restaurants" ]
-            , p [] [ text "Good, cheap places to eat near you." ]
+            [ img [ class "logo", src "/logo.svg", alt "" ] []
+            , div []
+                [ h1 [] [ text "Find Cheap Restaurants" ]
+                , p [] [ text "Good, cheap places to eat near you" ]
+                ]
             ]
         , main_ []
-            [ filtersView model
+            [ if model.filtersOpen then
+                filtersView model
+
+              else
+                filtersSummary model
             , resultsView model
             ]
         , footer [] [ text "Restaurant data from Google Maps" ]
         ]
 
 
+
+-- FILTERS
+
+
 filtersView : Model -> Html Msg
-filtersView { flags, filters, results } =
-    div [ class "filters" ]
-        [ slider "Rating at least"
-            (stars filters.minRating)
-            { min = 0, max = 4.5, step = 0.5, value = filters.minRating, onInput = SetMinRating }
-        , div [ class "row" ]
-            [ slider "From"
-                (pounds filters.minPrice)
-                { min = 1, max = 4, step = 1, value = toFloat filters.minPrice, onInput = SetMinPrice }
-            , slider "To"
-                (pounds filters.maxPrice)
-                { min = 1, max = 4, step = 1, value = toFloat filters.maxPrice, onInput = SetMaxPrice }
+filtersView model =
+    let
+        filters =
+            model.filters
+    in
+    div [ class "card filters" ]
+        [ fieldset "Rating"
+            [ chips (\r -> filters.minRating == r)
+                SetMinRating
+                [ ( 0, "Any" ), ( 3.5, "3.5+" ), ( 4, "4+" ), ( 4.5, "4.5+" ) ]
             ]
-        , slider "Within"
-            (distanceText filters.radius)
-            { min = 500, max = 20000, step = 500, value = toFloat filters.radius, onInput = SetRadius }
-        , slider "Reviews at least"
-            (String.fromInt filters.minUserRatings)
-            { min = 0, max = 500, step = 10, value = toFloat filters.minUserRatings, onInput = SetMinUserRatings }
-        , button [ class "search", onClick Search, disabled (results == Loading) ]
+        , fieldset "Price"
+            [ chips (\l -> l >= filters.minPrice && l <= filters.maxPrice)
+                TogglePrice
+                (List.map (\l -> ( l, pounds l )) [ 1, 2, 3, 4 ])
+            ]
+        , fieldset "Distance"
+            [ label [ class "range" ]
+                [ input
+                    [ type_ "range"
+                    , Html.Attributes.min "500"
+                    , Html.Attributes.max "20000"
+                    , step "500"
+                    , value (String.fromInt filters.radius)
+                    , onInput SetRadius
+                    , attribute "aria-label" "Distance"
+                    ]
+                    []
+                , strong [] [ text (distanceText filters.radius) ]
+                ]
+            ]
+        , fieldset "Reviews"
+            [ chips (\n -> filters.minUserRatings == n)
+                SetMinUserRatings
+                [ ( 0, "Any" ), ( 20, "20+" ), ( 100, "100+" ), ( 500, "500+" ) ]
+            ]
+        , fieldset "Open"
+            [ chips (\o -> model.openNowOnly == o)
+                (\_ -> ToggleOpenNow)
+                [ ( False, "Any time" ), ( True, "Open now" ) ]
+            ]
+        , button [ class "primary", onClick Search, disabled (model.results == Loading) ]
             [ text
-                (if results == Loading then
+                (if model.results == Loading then
                     "Searching…"
 
                  else
-                    "Find restaurants"
+                    "Find restaurants " ++ whereText model
                 )
             ]
-        , if flags.located then
-            text ""
-
-          else
-            p [ class "note" ] [ text "Couldn't get your location, so this searches around Stoke Newington." ]
         ]
 
 
-slider :
-    String
-    -> String
-    -> { min : Float, max : Float, step : Float, value : Float, onInput : String -> Msg }
-    -> Html Msg
-slider name shown opts =
-    label [ class "slider" ]
-        [ span [ class "name" ] [ text name ]
-        , input
-            [ type_ "range"
-            , Html.Attributes.min (String.fromFloat opts.min)
-            , Html.Attributes.max (String.fromFloat opts.max)
-            , step (String.fromFloat opts.step)
-            , value (String.fromFloat opts.value)
-            , onInput opts.onInput
-            ]
-            []
-        , strong [] [ text shown ]
+whereText : Model -> String
+whereText model =
+    if model.moved then
+        "in this area"
+
+    else if model.flags.located then
+        "near me"
+
+    else
+        "near Stoke Newington"
+
+
+fieldset : String -> List (Html Msg) -> Html Msg
+fieldset name content =
+    div [ class "field" ]
+        (h2 [] [ text name ] :: content)
+
+
+chips : (a -> Bool) -> (a -> Msg) -> List ( a, String ) -> Html Msg
+chips isOn toMsg options =
+    div [ class "chips" ]
+        (List.map
+            (\( v, name ) ->
+                button
+                    [ classList [ ( "chip", True ), ( "on", isOn v ) ]
+                    , onClick (toMsg v)
+                    , attribute "aria-pressed" (boolText (isOn v))
+                    ]
+                    [ text name ]
+            )
+            options
+        )
+
+
+filtersSummary : Model -> Html Msg
+filtersSummary { filters, openNowOnly } =
+    button [ class "card summary-bar", onClick ToggleFilters, attribute "aria-expanded" "false" ]
+        [ span [ class "bits" ]
+            (List.map (\bit -> span [] [ text bit ])
+                (List.filterMap identity
+                    [ if filters.minRating > 0 then
+                        Just ("★ " ++ String.fromFloat filters.minRating ++ "+")
+
+                      else
+                        Nothing
+                    , Just (priceRangeText filters)
+                    , Just (distanceText filters.radius)
+                    , if filters.minUserRatings > 0 then
+                        Just (String.fromInt filters.minUserRatings ++ "+ reviews")
+
+                      else
+                        Nothing
+                    , if openNowOnly then
+                        Just "Open now"
+
+                      else
+                        Nothing
+                    ]
+                )
+            )
+        , span [ class "change" ] [ text "Change" ]
         ]
+
+
+priceRangeText : Filters -> String
+priceRangeText filters =
+    if filters.minPrice == filters.maxPrice then
+        pounds filters.minPrice
+
+    else
+        pounds filters.minPrice ++ "–" ++ pounds filters.maxPrice
+
+
+
+-- RESULTS
 
 
 resultsView : Model -> Html Msg
@@ -402,32 +515,54 @@ resultsView model =
             shownPlaces model
     in
     div [ class "results" ]
-        [ div [ class "tabs" ]
-            [ tabButton model.tab ListTab "List"
-            , tabButton model.tab MapTab "Map"
+        [ div [ class "toolbar" ]
+            [ div [ class "tabs" ]
+                [ tabButton model.tab ListTab "List"
+                , tabButton model.tab MapTab "Map"
+                ]
+            , if model.tab == ListTab && isLoaded model.results then
+                label [ class "sort" ]
+                    [ span [] [ text "Sort" ]
+                    , select [ onInput SetSort ]
+                        [ option [ value "nearest", selected (model.sort == Nearest) ] [ text "Nearest" ]
+                        , option [ value "rating", selected (model.sort == BestRated) ] [ text "Best rated" ]
+                        , option [ value "reviews", selected (model.sort == MostReviewed) ] [ text "Most reviewed" ]
+                        ]
+                    ]
+
+              else
+                text ""
             ]
         , statusView model places
         , case model.tab of
             ListTab ->
-                ol [] (List.map placeView places)
+                if model.results == Loading then
+                    ol [ class "places" ] (List.repeat 4 skeleton)
+
+                else
+                    ol [ class "places" ] (List.map placeView places)
 
             MapTab ->
                 mapView model places
         ]
 
 
+isLoaded : Results -> Bool
+isLoaded results =
+    case results of
+        Loaded _ ->
+            True
+
+        _ ->
+            False
+
+
 tabButton : Tab -> Tab -> String -> Html Msg
 tabButton current tab name =
     button
-        [ classList [ ( "tab", True ), ( "active", current == tab ) ]
+        [ classList [ ( "tab", True ), ( "on", current == tab ) ]
         , onClick (ShowTab tab)
-        , attribute "aria-pressed"
-            (if current == tab then
-                "true"
-
-             else
-                "false"
-            )
+        , attribute "aria-pressed" (boolText (current == tab))
         ]
         [ text name ]
 
@@ -438,6 +573,7 @@ shownPlaces model =
         Loaded { places } ->
             places
                 |> List.filter (\place -> place.userRatingCount >= model.filters.minUserRatings)
+                |> List.filter (\place -> not model.openNowOnly || place.openNow == Just True)
                 |> sortPlaces model.sort
 
         _ ->
@@ -448,36 +584,27 @@ statusView : Model -> List Place -> Html Msg
 statusView model places =
     case model.results of
         NotStarted ->
-            text ""
+            p [ class "status" ] [ text "Pick what you're after, then find restaurants. Drag the map to search somewhere else." ]
 
         Loading ->
-            p [ class "status" ] [ text "Searching…" ]
+            text ""
 
         Failed message ->
             p [ class "status error" ] [ text message ]
 
         Loaded { complete } ->
-            div [ class "summary" ]
-                [ p []
-                    [ text (countText (List.length places))
-                    , if complete then
-                        text ""
+            p [ class "status" ]
+                [ strong [] [ text (countText (List.length places)) ]
+                , text
+                    (if List.isEmpty places then
+                        ". Try a lower rating, more prices or a bigger area."
 
-                      else
-                        text ". There are a lot of places here, so some may be missing; try a smaller area"
-                    ]
-                , if model.tab == ListTab then
-                    label []
-                        [ text "Sort by "
-                        , select [ onInput SetSort ]
-                            [ option [ value "nearest", selected (model.sort == Nearest) ] [ text "nearest" ]
-                            , option [ value "rating", selected (model.sort == BestRated) ] [ text "best rated" ]
-                            , option [ value "reviews", selected (model.sort == MostReviewed) ] [ text "most reviewed" ]
-                            ]
-                        ]
+                     else if complete then
+                        ""
 
-                  else
-                    text ""
+                     else
+                        ". This area is busy, so some may be missing. Try a smaller one."
+                    )
                 ]
 
 
@@ -514,17 +641,69 @@ sortPlaces sort places =
 
 placeView : Place -> Html Msg
 placeView place =
-    li [ class "place" ]
-        [ a [ class "name", href place.mapsUri, target "_blank", rel "noopener" ] [ text place.name ]
-        , p [ class "details" ]
-            [ span [ class "rating" ]
-                [ text (Maybe.withDefault "–" (Maybe.map (\r -> "★ " ++ String.fromFloat r) place.rating)) ]
-            , span [ attribute "aria-label" "reviews" ] [ text ("(" ++ String.fromInt place.userRatingCount ++ ")") ]
-            , span [ class "price" ] [ text (Maybe.withDefault "" (Maybe.map pounds place.priceLevel)) ]
-            , span [ class "distance" ] [ text (distanceText place.distance) ]
+    li []
+        [ a [ class "card place", href place.mapsUri, target "_blank", rel "noopener" ]
+            [ div [ class "top" ]
+                [ span [ class "name" ] [ text place.name ]
+                , case place.rating of
+                    Just rating ->
+                        span [ class "rating" ] [ text ("★ " ++ String.fromFloat rating) ]
+
+                    Nothing ->
+                        text ""
+                ]
+            , p [ class "meta" ]
+                (List.intersperse (span [ class "dot" ] [ text "·" ])
+                    (List.filterMap identity
+                        [ if String.isEmpty place.cuisine then
+                            Nothing
+
+                          else
+                            Just (span [] [ text place.cuisine ])
+                        , Maybe.map (\l -> span [ class "price" ] [ text (pounds l) ]) place.priceLevel
+                        , Just (span [] [ text (thousands place.userRatingCount ++ " reviews") ])
+                        ]
+                    )
+                )
+            , div [ class "bottom" ]
+                [ span [ class "address" ] [ text place.address ]
+                , case place.openNow of
+                    Just True ->
+                        span [ class "badge open" ] [ text "Open" ]
+
+                    Just False ->
+                        span [ class "badge closed" ] [ text "Closed" ]
+
+                    Nothing ->
+                        text ""
+                , span [ class "distance" ] [ text (walkText place.distance) ]
+                ]
             ]
-        , p [ class "address" ] [ text place.address ]
         ]
+
+
+skeleton : Html Msg
+skeleton =
+    li [ attribute "aria-hidden" "true" ]
+        [ div [ class "card place skeleton" ]
+            [ span [ class "bar wide" ] []
+            , span [ class "bar" ] []
+            , span [ class "bar narrow" ] []
+            ]
+        ]
+
+
+
+-- TEXT
+
+
+boolText : Bool -> String
+boolText b =
+    if b then
+        "true"
+
+    else
+        "false"
 
 
 countText : Int -> String
@@ -533,16 +712,16 @@ countText n =
         "1 place"
 
     else
-        String.fromInt n ++ " places"
+        thousands n ++ " places"
 
 
-stars : Float -> String
-stars rating =
-    if rating == 0 then
-        "any"
+thousands : Int -> String
+thousands n =
+    if n >= 1000 then
+        thousands (n // 1000) ++ "," ++ String.padLeft 3 '0' (String.fromInt (modBy 1000 n))
 
     else
-        "★ " ++ String.fromFloat rating
+        String.fromInt n
 
 
 pounds : Int -> String
@@ -557,3 +736,14 @@ distanceText metres =
 
     else
         String.fromFloat (toFloat (round (toFloat metres / 100)) / 10) ++ " km"
+
+
+{-| Walking time at about 80 metres a minute, for places a walk away.
+-}
+walkText : Int -> String
+walkText metres =
+    if metres <= 2500 then
+        String.fromInt (max 1 (round (toFloat metres / 80))) ++ " min walk"
+
+    else
+        distanceText metres
