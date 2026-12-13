@@ -1,23 +1,15 @@
 {
-    "name": "Find Cheap Restaurants",
-    "short_name": "Find Cheap Restaurants",
-	"description" : "Helps me find good, cheap restaurants in an area.",
-	"start_url" : "/index.html",
-	"orientation" : "any",
-	"lang" : "English",
-    "icons": [
-        {
-            "src": "/android-chrome-192x192.png",
-            "sizes": "192x192",
-            "type": "image/png"
-        },
-        {
-            "src": "/android-chrome-384x384.png",
-            "sizes": "384x384",
-            "type": "image/png"
-        }
-    ],
-    "theme_color": "#0cc2df",
-    "background_color": "#0cc2df",
-    "display": "standalone"
+  "name": "Find Cheap Restaurants",
+  "short_name": "Cheap Eats",
+  "description": "Good, cheap places to eat near you.",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "lang": "en",
+  "theme_color": "#0cc2df",
+  "background_color": "#f5f8f9",
+  "icons": [
+    { "src": "/android-chrome-192x192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/android-chrome-384x384.png", "sizes": "384x384", "type": "image/png" }
+  ]
 }
